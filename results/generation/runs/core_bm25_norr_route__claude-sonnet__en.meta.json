@@ -1,0 +1,6 @@
+{
+  "llm": "claude:sonnet",
+  "judge": "claude:sonnet",
+  "retrieval": "core_bm25_norr_route",
+  "lang": "en"
+}

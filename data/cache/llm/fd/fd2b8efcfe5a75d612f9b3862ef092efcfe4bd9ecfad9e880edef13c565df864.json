@@ -1,0 +1,1 @@
+{"text": "A UE enters the state 5GMM-REGISTERED-INITIATED after it has started the initial registration procedure or the registration procedure for mobility and periodic registration update, and is waiting for a response from the network [TS 24.501 \u00a75.1.3.2.1.2.3].", "model": "claude-sonnet-5-5", "input_tokens": 5700, "output_tokens": 92, "latency_s": 3.11, "cached": false}

@@ -1,0 +1,6 @@
+{
+  "llm": "claude:sonnet",
+  "judge": "claude:sonnet",
+  "retrieval": "core+23502_bm25_rr-llm-claude-sonnet_route",
+  "lang": "en"
+}

@@ -1,0 +1,10 @@
+.venv/
+__pycache__/
+# Regenerable from corpus.yaml (`rag5g ingest` / `rag5g index`)
+data/raw/*.zip
+data/raw/*.docx
+data/processed/
+data/index/
+# Kept on purpose: data/raw/MANIFEST.json, data/cache/llm/ (paid LLM responses), results/
+# Course material, shared by the professor (report template); not needed to run anything
+projet07_report.pdf

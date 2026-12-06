@@ -1,0 +1,37 @@
+{
+  "ts23501-r17": {
+    "archive": "23_series/23.501/23501-hf0.zip",
+    "release": 17,
+    "sha256": "26a44ebac62fb954d8be7747eaade48c9bf5949867a078bf11c6a445fc0b7ace",
+    "spec": "TS 23.501",
+    "version": "17.15.0"
+  },
+  "ts23501-r18": {
+    "archive": "23_series/23.501/23501-ic0.zip",
+    "release": 18,
+    "sha256": "800fb58a2a3a8c3eeac7084497de566fc730808923d8eea61b84d2555360debe",
+    "spec": "TS 23.501",
+    "version": "18.12.0"
+  },
+  "ts23502-r18": {
+    "archive": "23_series/23.502/23502-ie0.zip",
+    "release": 18,
+    "sha256": "0f24045c49ddf710fb91e51ec74d070cfd13d1e9bafc07809d7e87eae6a61ce8",
+    "spec": "TS 23.502",
+    "version": "18.14.0"
+  },
+  "ts24501-r17": {
+    "archive": "24_series/24.501/24501-hi1.zip",
+    "release": 17,
+    "sha256": "eb4ab9244c2d22acc197f320bd68f9abd08827cbf816387949e6277a40c6770c",
+    "spec": "TS 24.501",
+    "version": "17.18.1"
+  },
+  "ts24501-r18": {
+    "archive": "24_series/24.501/24501-ie0.zip",
+    "release": 18,
+    "sha256": "63711a5a5fdb7c5ea0c7e83e348b05952e90bd97150cee1250cec92b9f79b080",
+    "spec": "TS 24.501",
+    "version": "18.14.0"
+  }
+}

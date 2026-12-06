@@ -1,0 +1,1 @@
+{"text": "[4,12,10,7,16,8,20,1,11,14,2,3,5,9,15,19,17,6,18,13]", "model": "claude-sonnet-5-5", "input_tokens": 7458, "output_tokens": 43, "latency_s": 5.78, "cached": false}

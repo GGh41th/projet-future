@@ -1,0 +1,14 @@
+\begin{tabular}{lllrrr}
+\toprule
+Stage & Change (B vs A) & Metric & $\Delta$ & 95\% interval & n \\
+\midrule
+Retrieval & LLM reranker (no routing) & MRR & +0.395 & [+0.256, +0.539] & 30 \\
+Retrieval & LLM reranker (no routing) & recall@5 & +0.217 & [+0.100, +0.350] & 30 \\
+Retrieval & Routing (BM25) & recall@5 & +0.017 & [+0.000, +0.050] & 30 \\
+Retrieval & Routing (BM25 + LLM reranker) & recall@5 & -0.017 & [-0.050, +0.000] & 30 \\
+Generation & LLM reranker (Sonnet, routing) & correctness & +0.123 & [+0.041, +0.224] & 33 \\
+Generation & Routing (Sonnet, LLM reranker) & correctness & -0.014 & [-0.029, +0.000] & 33 \\
+Generation & Opus vs Sonnet (reference pipeline) & correctness & +0.004 & [-0.009, +0.020] & 33 \\
+Generation & Opus vs Sonnet (reference pipeline) & faithfulness & -0.027 & [-0.045, -0.012] & 33 \\
+\bottomrule
+\end{tabular}

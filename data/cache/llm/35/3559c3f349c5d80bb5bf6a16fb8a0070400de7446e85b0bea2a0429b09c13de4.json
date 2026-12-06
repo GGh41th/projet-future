@@ -1,0 +1,1 @@
+{"text": "{\"faithfulness\": 1.0, \"correctness\": 1.0, \"citation_accuracy\": 1.0, \"rationale\": \"The answer reproduces the reference and Excerpt 1 verbatim, and the citation to TS 24.501 \u00a75.1.3.2.1.2.3 matches the supporting excerpt.\"}", "model": "claude-sonnet-5-5", "input_tokens": 5829, "output_tokens": 108, "latency_s": 3.82, "cached": false}

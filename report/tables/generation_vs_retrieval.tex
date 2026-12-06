@@ -1,0 +1,10 @@
+\begin{tabular}{lllrrrr}
+\toprule
+LLM & Reranker & Routing & Gold in ctx & Correct. (gold in) & Correct. (gold out) & Refusals \\
+\midrule
+Claude Sonnet 5.5 & none & yes & 20/30 & 0.878 & 0.175 & 4 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & no & 25/30 & 0.904 & 0.240 & 1 \\
+Claude Opus 5.5 & LLM (Sonnet) & yes & 25/30 & 0.893 & 0.230 & 1 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & yes & 25/30 & 0.886 & 0.240 & 1 \\
+\bottomrule
+\end{tabular}

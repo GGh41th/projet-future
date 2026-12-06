@@ -1,0 +1,86 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[margin=2.2cm,headheight=14pt]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage{xcolor}
+\usepackage{fancyhdr}
+\usepackage{caption}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,backgrounds}
+\usepackage{xurl}
+\usepackage[hidelinks]{hyperref}
+
+\definecolor{insat}{HTML}{1F3A68}
+\captionsetup{font=small,labelfont=bf}
+\setlist{nosep,leftmargin=1.4em}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\underline{MINI-PROJET / 5G SPECIFICATION RAG}}
+\fancyhead[R]{\small TP ARTICLE}
+\fancyfoot[L]{\small INSAT / Future Mobile Networks}
+\fancyfoot[R]{\small\thepage}
+\renewcommand{\headrulewidth}{0pt}
+
+
+\begin{document}
+
+% ------------------------------------------------------------------ title page
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\Large\bfseries University of Carthage\par}
+\vspace{0.4cm}
+{\large Institut National des Sciences Appliquées et de Technologie\par}
+\vspace{0.2cm}
+{\large\bfseries INSAT\par}
+\vspace{2cm}
+{\Large\bfseries\color{insat} FUTURE MOBILE NETWORKS\par}
+\vspace{0.3cm}
+{\large MINI-PROJET DE CONTRÔLE CONTINU\par}
+\vspace{1.6cm}
+{\huge\bfseries A Retrieval-Augmented Chatbot\\[0.2cm] for the 3GPP 5G Specifications\par}
+\vspace{0.6cm}
+{\large Grounded, cited answers from TS 23.501 and TS 24.501 (Release 18)\par}
+\vfill
+\begin{tabular}{l@{\hspace{3cm}}l}
+\textbf{Prepared by} & \textbf{Professor} \\[0.2cm]
+Ghaith Gtari & Dr Mériem Afif \\
+\end{tabular}
+\vspace{2cm}
+
+{\large Academic year 2026--2027\par}
+\end{titlepage}
+
+% ------------------------------------------------------------------ abstract
+\begin{abstract}
+\input{sections/abstract}
+\end{abstract}
+\noindent\textbf{Keywords:} retrieval-augmented generation; 3GPP; 5G System; NAS; BM25; reranking; LLM evaluation.
+
+\input{sections/body}
+
+\bibliographystyle{unsrt}
+\begin{thebibliography}{99}
+\bibitem{ts23501} 3GPP, ``TS 23.501 V18.12.0: System architecture for the 5G System (5GS); Stage 2 (Release 18).'' [Online]. Available: \url{https://www.3gpp.org/ftp/Specs/archive/23_series/23.501/}
+\bibitem{ts24501} 3GPP, ``TS 24.501 V18.14.0: Non-Access-Stratum (NAS) protocol for 5G System (5GS); Stage 3 (Release 18).'' [Online]. Available: \url{https://www.3gpp.org/ftp/Specs/archive/24_series/24.501/}
+\bibitem{ts23502} 3GPP, ``TS 23.502 V18.14.0: Procedures for the 5G System (5GS); Stage 2 (Release 18).'' [Online]. Available: \url{https://www.3gpp.org/ftp/Specs/archive/23_series/23.502/}
+\bibitem{lewis} P. Lewis \emph{et al.}, ``Retrieval-augmented generation for knowledge-intensive NLP tasks,'' in \emph{Proc. NeurIPS}, 2020, arXiv:2005.11401.
+\bibitem{bm25} S. Robertson and H. Zaragoza, ``The probabilistic relevance framework: BM25 and beyond,'' \emph{Foundations and Trends in Information Retrieval}, vol. 3, no. 4, pp. 333--389, 2009.
+\bibitem{bm25s} X. H. Lù, ``BM25S: Orders of magnitude faster lexical search via eager sparse scoring,'' arXiv:2407.03618, 2024.
+\bibitem{rrf} G. V. Cormack, C. L. A. Clarke, and S. Büttcher, ``Reciprocal rank fusion outperforms Condorcet and individual rank learning methods,'' in \emph{Proc. ACM SIGIR}, 2009, pp. 758--759.
+\bibitem{bgem3} J. Chen \emph{et al.}, ``BGE M3-Embedding: Multi-lingual, multi-functionality, multi-granularity text embeddings through self-knowledge distillation,'' arXiv:2402.03216, 2024.
+\bibitem{rankgpt} W. Sun \emph{et al.}, ``Is ChatGPT good at search? Investigating large language models as re-ranking agents,'' in \emph{Proc. EMNLP}, 2023, arXiv:2304.09542.
+\bibitem{ragas} S. Es, J. James, L. Espinosa-Anke, and S. Schockaert, ``RAGAS: Automated evaluation of retrieval augmented generation,'' arXiv:2309.15217, 2023.
+\bibitem{judge} L. Zheng \emph{et al.}, ``Judging LLM-as-a-judge with MT-Bench and Chatbot Arena,'' in \emph{Proc. NeurIPS Datasets and Benchmarks}, 2023, arXiv:2306.05685.
+\bibitem{teleqna} A. Maatouk \emph{et al.}, ``TeleQnA: A benchmark dataset to assess large language models telecommunications knowledge,'' arXiv:2310.15051, 2023.
+\end{thebibliography}
+
+\end{document}

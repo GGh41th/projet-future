@@ -1,0 +1,305 @@
+% ==================================================================
+\section{Introduction}
+
+A 5G engineer looking for the meaning of a NAS cause value, the default value of a timer or the network functions involved in a registration must navigate two documents of 383k and 632k words. TS~23.501~\cite{ts23501} describes the architecture: network functions, reference points, the QoS model, slicing and mobility concepts. TS~24.501~\cite{ts24501} specifies the corresponding NAS signalling, including 5GMM and 5GSM procedures, messages, information elements, timers and cause values. Many practical questions need both documents: the first explains why a procedure exists, the second how it is carried on the wire.
+
+Large language models (LLMs) answer such questions fluently, but in a normative domain a fluent answer with an invented timer value or a wrong section number is worse than no answer. Retrieval-augmented generation (RAG)~\cite{lewis} addresses this by retrieving passages from the documents and asking the model to answer only from them. This project asks how far a carefully built but simple RAG pipeline goes on the 3GPP corpus, and which component contributes what.
+
+Our contribution is an end-to-end implementation together with a controlled evaluation. The implementation covers the corpus, structural ingestion, BM25 and dense indexes, hybrid retrieval, a reranker, routing by specification, a grounded prompt with citations and refusal, and a demonstration application. The evaluation uses a 33-question test set and compares the pipeline with and without the reranker and with and without routing, then compares two LLMs. All numbers in this report come from saved per-question result files. Every LLM response is cached on disk, so the tables can be regenerated without new model calls.
+
+Section~\ref{sec:related} positions the work. Section~\ref{sec:system} describes the system. Section~\ref{sec:eval} presents the test set, metrics and results, including the bonus experiments. Section~\ref{sec:conclusion} summarizes the limitations and next steps.
+
+% ==================================================================
+\section{Related Work}\label{sec:related}
+
+\textbf{Retrieval-augmented generation.} Lewis \emph{et al.}~\cite{lewis} condition a generator on passages returned by a retriever, which reduces hallucination on knowledge-intensive tasks and makes answers traceable. We use the same principle without training any component: the retriever is lexical or uses a pretrained embedding model, and the generator is an instruction-following LLM controlled by its prompt.
+
+\textbf{Lexical and hybrid retrieval.} BM25~\cite{bm25} remains a strong baseline when queries share rare tokens with the documents. In 3GPP text this is often the case (\emph{T3510}, \emph{5GMM cause \#9}, \emph{REGISTRATION ACCEPT}). Dense embeddings capture paraphrases instead. Reciprocal rank fusion (RRF)~\cite{rrf} combines both rankings without calibrating their scores. BGE-M3~\cite{bgem3} adds multilingual dense retrieval, which is relevant to the French-question bonus.
+
+\textbf{Reranking.} Cross-encoders and LLM rerankers jointly read the query and each candidate. Sun \emph{et al.}~\cite{rankgpt} show that an instruction-following LLM can rerank a candidate list zero-shot, listing passage identifiers in order of relevance. Our CPU-only reference pipeline uses this listwise approach; the cross-encoder alternative is implemented for the GPU run.
+
+\textbf{Evaluating RAG.} RAGAS~\cite{ragas} defines faithfulness, answer relevance and context metrics computed with an LLM. Zheng \emph{et al.}~\cite{judge} discuss the agreement and the biases of LLM judges, including self-preference. We use an LLM judge for faithfulness, correctness and citation accuracy, together with deterministic citation and refusal checks that do not depend on any model. TeleQnA~\cite{teleqna} shows that general LLMs make factual errors on telecommunication standards, which motivates grounding.
+
+% ==================================================================
+\section{System Model and Proposed Approach}\label{sec:system}
+
+\begin{figure}[t]
+\centering
+\resizebox{0.95\linewidth}{!}{\begin{tikzpicture}[
+  box/.style={draw, rounded corners=2pt, align=center, font=\footnotesize, minimum height=1cm, minimum width=2.5cm, inner sep=3pt},
+  data/.style={box, fill=insat!8},
+  arr/.style={-{Stealth[length=2mm]}, semithick},
+  lbl/.style={font=\scriptsize\itshape, text=gray, anchor=west}]
+% offline row (y = 0)
+\node[data] (docx) at (0,0) {3GPP .docx\\(5 versions)};
+\node[box]  (parse) at (3,0) {Parse headings\\+ tables};
+\node[data] (chunks) at (6,0) {Chunks +\\metadata};
+\node[box]  (idx) at (9,0) {BM25 index +\\vector store};
+% online row (y = -2)
+\node[data] (q) at (0,-2) {Question\\(EN / FR)};
+\node[box]  (route) at (3,-2) {Routing by\\specification};
+\node[box]  (fuse) at (6,-2) {BM25 / dense\\RRF fusion};
+\node[box]  (rr) at (9,-2) {Reranker\\(LLM / cross-enc.)};
+\node[box]  (gen) at (12,-2) {LLM +\\grounded prompt};
+\node[data] (ans) at (15,-2) {Answer + citations\\or refusal};
+\node[lbl] at (-1.25,0.8) {offline: ingestion and indexing};
+\node[lbl] at (-1.25,-2.8) {online: one question};
+\draw[arr] (docx) -- (parse);
+\draw[arr] (parse) -- (chunks);
+\draw[arr] (chunks) -- (idx);
+\draw[arr] (q) -- (route);
+\draw[arr] (route) -- (fuse);
+\draw[arr] (fuse) -- (rr);
+\draw[arr] (rr) -- (gen);
+\draw[arr] (gen) -- (ans);
+\draw[arr, dashed] (idx.south) -- ++(0,-0.5) -| (fuse.north);
+\end{tikzpicture}}
+\caption{Pipeline. Offline (top): ingestion and indexing. Online (bottom): routing, retrieval and fusion, reranking, then generation with citations. Dashed arrow: index lookup.}
+\label{fig:pipeline}
+\end{figure}
+
+Figure~\ref{fig:pipeline} summarizes the system. All parameters below are the defaults in the code; none was tuned on the test set.
+
+\subsection{Corpus and documented versions}
+
+\begin{table}[h]
+\centering\small
+\begin{tabular}{lllrrrl}
+\toprule
+Specification & Version & Archive & Clauses & Chunks & Words & Role \\
+\midrule
+TS 23.501 System architecture & 18.12.0 & \texttt{23501-ic0.zip} & 858 & 1,832 & 383,523 & core \\
+TS 24.501 NAS protocol, Stage 3 & 18.14.0 & \texttt{24501-ie0.zip} & 1,123 & 3,000 & 631,909 & core \\
+TS 23.502 Procedures & 18.14.0 & \texttt{23502-ie0.zip} & 1,020 & 2,153 & 424,190 & bonus \\
+TS 23.501 (Rel-17) & 17.15.0 & \texttt{23501-hf0.zip} & 727 & 1,441 & 295,084 & bonus \\
+TS 24.501 (Rel-17) & 17.18.1 & \texttt{24501-hi1.zip} & 1,023 & 2,513 & 519,055 & bonus \\
+\bottomrule
+\end{tabular}
+\caption{Corpus. Archives come from the 3GPP FTP archive; the SHA-256 of each file is stored in \texttt{data/raw/MANIFEST.json}. ``Clauses'' counts clauses that contain text.}
+\label{tab:corpus}
+\end{table}
+
+The two mandatory documents are the versions required by the assignment (Table~\ref{tab:corpus}). The three-character archive suffix encodes the version in base~36: \texttt{ic0} is 18.12.0 and \texttt{ie0} is 18.14.0. The bonus documents are the latest Release-18 TS~23.502 (procedures) and the last Release-17 versions of the two core specifications. Everything is declared in one registry file (\texttt{corpus.yaml}), which defines three collections: \emph{core} (the two mandatory specifications), \emph{core+23502} and \emph{multirel} (Rel-17 and Rel-18 of both core specifications).
+
+\subsection{Parsing and structural chunking}
+
+The specifications are parsed directly from the OOXML of the official Word files rather than from PDF. Clause headings use the paragraph styles \texttt{Heading1}--\texttt{Heading9} (and \texttt{H1}--\texttt{H9}). The heading text has the form ``\texttt{5.5.1.2.4<TAB>Initial registration accepted by the network}'', so the clause number and title are recovered exactly. Annex headings (``Annex A (informative): \dots'') map to the section letter. Table-of-contents paragraphs are skipped. Tables are kept inline in reading order, one line per row with cells joined by ``\texttt{|}''. This preserves message-content tables, timer tables and cause-value tables, which hold many of the answers. The Foreword, References and Change history clauses are dropped, together with their sub-clauses.
+
+Each clause becomes one or more chunks that never cross a clause boundary. Paragraphs are packed up to about 300 words; a single paragraph longer than 420 words is split with a 60-word overlap, and consecutive chunks of the same clause share up to 60 words of trailing context. Every chunk starts with a header line, for example ``\texttt{TS 24.501 (Rel-18) §A.1 Causes related to UE identification}'', followed by its ancestor headings (``\texttt{In: A Cause values for 5GS mobility management}''). This makes short clauses retrievable by their title and context. Chunks average 210 words (maximum 480). Their metadata are the identifier, specification, release, version, section number, title, ancestor path and part index. Ingesting all five documents takes about 5~s on a laptop CPU.
+
+\subsection{Indexing}
+
+\textbf{Lexical index.} BM25 ($k_1=1.2$, $b=0.75$) is built per collection with \texttt{bm25s}~\cite{bm25s}, using English stop words and Snowball stemming. The tokenizer keeps one-character tokens, because ``cause \#9'', ``N2'' or ``Rel 17'' depend on them. Building the \emph{core} index takes about 1~s and a query takes under 1~ms.
+
+\textbf{Vector store.} Dense embeddings are computed per document and per embedding model and stored as L2-normalized \texttt{float16} matrices (\texttt{data/index/emb/<model>/<doc>.npy}), with a content fingerprint that invalidates them when the chunking changes. A collection's vector store is the concatenation of its documents' matrices, and search is an exact inner product. With fewer than 9k vectors this takes milliseconds, so an approximate index such as FAISS would add complexity without benefit. Four English or multilingual models are registered, each with its documented query and passage prefixes: \texttt{bge-base-en-v1.5}, \texttt{e5-base-v2}, \texttt{bge-m3} and \texttt{all-MiniLM-L6-v2}. Embedding about 7k chunks with a base-size model is a GPU task, so the dense results are deferred (Section~\ref{sec:limits}).
+
+\subsection{Retrieval: routing, fusion and reranking}
+
+\textbf{Routing by specification.} A transparent rule-based router scores each specification with weighted regular-expression cues. TS~24.501 cues include \emph{5GMM/5GSM}, \emph{cause \#n}, \emph{T3xxx}, \emph{information element}, \emph{octet} and upper-case NAS message names. TS~23.501 cues include \emph{architecture}, \emph{reference point}, NF names other than AMF/SMF, \emph{QoS flow}, \emph{5QI} and \emph{SSC mode}. If one specification scores at least three times the others, retrieval is restricted to it. If several specifications carry signal, retrieval searches each of them and interleaves their rankings (a \emph{balanced} cross-specification route), so that neither document crowds out the other. With no signal, nothing is filtered. The router needs no training and its decisions are shown in the interface.
+
+\textbf{Fusion.} In hybrid mode, the BM25 and dense rankings (top $5\times\max(\text{pool},k)$ each) are fused by RRF with $k_\text{rrf}=60$~\cite{rrf}.
+
+\textbf{Reranking.} The top 20 fused candidates are reranked. Two rerankers are implemented. The first is a cross-encoder (\texttt{bge-reranker-v2-m3} or \texttt{bge-reranker-base}). The second is a listwise LLM reranker in the style of RankGPT~\cite{rankgpt}: Claude Sonnet receives the question and the 20 candidates (header plus first 160 words each) and returns a JSON array of passage numbers in order. Missing numbers are appended in their original order, so a malformed reply degrades to the unreranked list instead of failing. The top $k=8$ passages go to the generator.
+
+\subsection{Generation: grounded prompt, citations and refusal}
+
+The system prompt (\texttt{src/rag5g/generate.py}) imposes seven rules:
+\begin{enumerate}
+\item Answer in English, whatever the language of the question.
+\item Use only facts stated in the excerpts, not prior knowledge.
+\item Cite every factual statement as \texttt{[TS 24.501 §5.5.1.2.4]}, using only sections present in the excerpt headers.
+\item If the excerpts do not contain the answer, reply with exactly ``I could not find this information in the documents.''
+\item If the answer is partial, answer that part and state what is missing.
+\item Keep 3GPP terminology verbatim.
+\item Start with a direct answer, then give the supporting details.
+\end{enumerate}
+Each excerpt is preceded by its specification, version, release, section and title. After generation, citations are extracted with a regular expression. Any cited section that is absent from the retrieved context is flagged, both in the evaluation and in the interface.
+
+\textbf{LLM backends.} One interface hides three backends. \texttt{claude:<model>} runs the Claude Code CLI in headless mode (\texttt{claude -p}) with the agent prompt replaced and every tool disabled. This gives a plain completion billed to the user's Claude subscription, which is the access available for this project. \texttt{ollama:<model>} runs a local model, and \texttt{openai:<model>} calls any OpenAI-compatible server. Every response is cached on disk under a hash of (backend, system prompt, user prompt). The evaluation commands run calls one at a time and stop after a configurable number of new calls, because the subscription's usage window is shared with interactive use.
+
+\subsection{Demonstration application}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.49\linewidth]{figures/app_cause9.png}\hfill
+\includegraphics[width=0.49\linewidth]{figures/app_refusal.png}
+\caption{Web interface. Left: an answer whose citations are chips; clicking a chip scrolls to and highlights its source card, and the card shows version, release, retrieval and rerank ranks, ancestor headings and the full excerpt. Cited sources carry a ``cited'' badge. Right: an out-of-corpus question is declined with the exact refusal sentence, and the retrieved (irrelevant) excerpts remain inspectable. The sidebar selects the corpus (and the release for \emph{multirel}), the retrieval mode, the reranker, routing, $k$ and the answer model.}
+\label{fig:app}
+\end{figure}
+
+The web application (Figure~\ref{fig:app}) is built with Streamlit and started with \texttt{uv run rag5g app}. The landing page offers example questions, including a French question and an out-of-corpus question. Every answer keeps its sources in the conversation history. A citation absent from the retrieved context is shown as a red chip and listed in a warning. A refusal is shown in a distinct box with an explanation. A caption line under each answer shows the route, the retrieval and reranking time, the model, its latency and token counts. The interface offers the dense and hybrid modes as soon as embeddings exist on disk, the cross-encoder once the optional local dependencies are installed, and any local model through the \texttt{ollama:} backend. A usage-limit error from the subscription is reported in the chat rather than crashing the application.
+
+% ==================================================================
+\section{Implementation and Performance Evaluation}\label{sec:eval}
+
+\subsection{Environment}
+
+All results were produced on a laptop with an 8-core CPU, 30~GB of RAM and no GPU, under Python~3.12 and the dependencies locked in \texttt{uv.lock}. The models were Claude Sonnet~5.5 and Claude Opus~5.5 through the Claude Code CLI~2.1.289. No model was trained or fine-tuned. Evaluation outputs are stored per question in \texttt{results/}, and \texttt{scripts/make\_figures.py} regenerates every table and figure of this section from them.
+
+\subsection{Test set}
+
+The test set (\texttt{eval/testset.yaml}) contains 33 questions, each with a French translation:
+\begin{itemize}
+\item \textbf{20 simple questions}, ten per specification. Examples: ``What does cause \#9 mean in 5GMM?'', the default value and start/stop conditions of T3510, the composition of an S-NSSAI, the QoS characteristics of 5QI~1, the role of the NRF.
+\item \textbf{10 cross-specification questions} that need both documents. Examples: ``Describe the registration procedure and the NAS messages exchanged between the UE and the AMF'', PDU session establishment and the role of the SMF, Requested/Allowed NSSAI and the NAS messages carrying them, MICO mode, deregistration, SSC mode selection.
+\item \textbf{3 out-of-corpus questions} whose answers belong to other specifications: NR numerologies (TS~38.211), the output power of a power-class-3 UE (TS~38.101-1) and LDPC base-graph selection (TS~38.212). Their absence from the corpus was checked by keyword search.
+\end{itemize}
+Each in-corpus question has \emph{gold} section groups and a reference answer. Simple questions have one group, sometimes with alternative clauses; cross questions have at least one group per specification. Every gold section and every reference fact was checked against the parsed text. The test set was written without looking at retrieval outputs, and the router was not modified afterwards.
+
+\subsection{Metrics}
+
+\textbf{Retrieval.} A retrieved chunk is relevant to a gold entry if it belongs to the same specification and its section equals the gold section or is a sub-clause of it. \emph{Recall@k} is the fraction of a question's gold groups covered by the top~$k$ chunks. For cross questions this rewards finding both specifications, not just one. \emph{MRR} is the reciprocal rank of the first relevant chunk within the top~10. Both are averaged over the 30 in-corpus questions. \emph{Routing accuracy} is the fraction of questions for which routing keeps every specification the question needs.
+
+\textbf{Generation.} An LLM judge (Claude Sonnet, same prompt for every system) receives the question, the reference answer, the retrieved excerpts and the system answer. It returns three scores in $[0,1]$:
+\begin{itemize}
+\item \emph{faithfulness}: the share of claims supported by the excerpts;
+\item \emph{correctness}: agreement with the key facts of the reference;
+\item \emph{citation accuracy}: the share of citations whose excerpt supports the attached statement.
+\end{itemize}
+Three further metrics need no model:
+\begin{itemize}
+\item \emph{citation validity}: the share of cited sections that are actually in the context;
+\item \emph{gold-citation recall}: the share of gold groups cited at least once;
+\item \emph{refusal accuracy}: refusal exactly on the out-of-corpus questions.
+\end{itemize}
+A refusal counts as faithful, and as correct only for out-of-corpus questions; an answer to an out-of-corpus question counts as incorrect. Paired 95\% bootstrap intervals resample questions (20,000 resamples). With 30--33 questions, one question moves a mean by about 0.03, so we only interpret differences whose interval excludes zero.
+
+\subsection{Retrieval results}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{4pt}
+\input{tables/retrieval_core}
+\caption{Retrieval on the core corpus, 30 in-corpus English questions. ``LLM (Sonnet)'': listwise reranking of the top 20 BM25 candidates. Best value per column in bold.}
+\label{tab:retrieval}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.62\linewidth]{figures/retrieval_recall.pdf}
+\caption{Recall@k for the four retrieval configurations of Table~\ref{tab:retrieval}.}
+\label{fig:recall}
+\end{figure}
+
+Table~\ref{tab:retrieval} and Figure~\ref{fig:recall} compare the retrieval configurations that can run without local models.
+
+\textbf{BM25 alone} already finds a gold section in the top~10 for 63\% of the gold groups. It is strong on questions with distinctive tokens (timers, NAS message names, cause numbers) and weak when the answer clause is not phrased like the question. For ``What is an S-NSSAI made of?'', the definition in §5.15.2.1 uses ``comprised of'' and the full term rather than the acronym, so it is not retrieved. For T3580 (§10.3), BM25 prefers the many procedure clauses that mention the timer over the timer table that defines it. MRR is only 0.44: when the right clause is found, it is often not first.
+
+\textbf{The LLM reranker} reorders the top 20 candidates and gives the largest gain of any component. MRR rises from 0.439 to 0.833 and recall@1 from 0.25 to 0.68 (Table~\ref{tab:bootstrap}). Its recall@k is flat beyond $k=3$ because it can only reorder what BM25 placed in the candidate pool: five questions have no gold section in the BM25 top~20, and no reranker can recover them. Its cost is about 3--4~s and one LLM call per query, against under 1~ms for BM25.
+
+\textbf{Routing} keeps the needed specifications for 27 of 30 questions (90\%). The three errors are cross questions routed to TS~24.501 alone because their wording is NAS-heavy (X-02, X-06, X-10). Routing does not measurably change recall: $+0.017$ with BM25, $-0.017$ with the reranker, both intervals touching zero. Most single-specification questions already retrieve from the right document, because their tokens appear in only one of them. A wrong cross-question route removes the other specification entirely, which cancels the small gain on simple questions. The balanced route raises cross-question recall@5 for BM25 alone (0.35 to 0.40) but not after reranking.
+
+\begin{table}[t]
+\centering\footnotesize
+\input{tables/bootstrap}
+\caption{Paired differences (configuration B minus A) with 95\% bootstrap intervals over questions.}
+\label{tab:bootstrap}
+\end{table}
+
+\subsection{Generation results}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{\input{tables/generation_core}}
+\caption{Generation on all 33 questions (judge: Claude Sonnet). Correct./Faithful./Cit.~acc.: LLM judge. Cit.~valid, Gold cit., Refusal acc.: deterministic. Latency: generation only, mean per question.}
+\label{tab:generation}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+\input{tables/generation_types}
+\caption{Scores per question type (20 simple, 10 cross, 3 out-of-corpus).}
+\label{tab:types}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+\input{tables/generation_vs_retrieval}
+\caption{Correctness on the 30 in-corpus questions, split by whether a gold section is among the 8 passages given to the LLM.}
+\label{tab:goldctx}
+\end{table}
+
+Table~\ref{tab:generation} reports end-to-end results. The reference pipeline is BM25 + LLM reranker + routing.
+
+\textbf{Grounding and refusal work as intended.} Faithfulness is 0.94--0.97 in every configuration, and citation validity is 0.99--1.00: the model almost never cites a section that it was not given. The three invalid citations in the reference runs are cross-references that appear \emph{inside} an excerpt, for example TS~23.502 §4.2.3.2, which TS~23.501 points to. The model cites them as if it had read them. All three out-of-corpus questions are refused in every configuration, with the exact sentence. With the reranker, the only false refusal on an in-corpus question is the S-NSSAI question, whose gold clause was never retrieved. In that case the refusal is the correct behaviour given the context. The model also uses the partial-answer rule: for T3580 it explains the timer's role from the procedure clauses and states that its value is not in the excerpts, instead of guessing 16~s.
+
+\textbf{Retrieval limits correctness.} Without the reranker, correctness falls from 0.80 to 0.68 ($-0.12$, interval excluding zero) and four in-corpus questions are refused. Table~\ref{tab:goldctx} shows why: when a gold section is in the context, correctness is 0.88--0.90 for every configuration and model; when none is, it is 0.18--0.24. In those cases the answer is faithful but incomplete. The LLM is therefore not the bottleneck. Cross questions remain the hardest (Table~\ref{tab:types}): correctness is 0.65--0.70 against 0.84 for simple questions. Gold-citation recall on cross questions is 0.55--0.60, showing that one of the two specifications is often missing from the eight passages. The canonical registration question (X-01) is an example. Its context mixes NAS security clauses and architecture clauses but contains neither the REGISTRATION REQUEST initiation clause nor the 23.501 registration-management overview, so its correctness is 0.20.
+
+\textbf{Sonnet versus Opus.} On the same retrieved contexts, Opus is not more correct than Sonnet ($+0.004$, interval $[-0.009, +0.020]$). It is slightly less faithful ($-0.027$, interval excluding zero), writes 29\% longer answers (1,011 vs 785 output tokens) and is 39\% slower (10.0~s vs 7.2~s). The judge's rationales attribute its lower faithfulness to small extra details that overstate or reframe an excerpt. For a grounded task in which the context determines the content, the smaller model is the better choice. This result is subject to the judge caveat in Section~\ref{sec:limits}, since the judge is Sonnet.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.7\linewidth]{figures/generation_models.pdf}
+\caption{Sonnet vs Opus on the reference pipeline (33 questions).}
+\label{fig:models}
+\end{figure}
+
+\subsection{Bonus experiments}
+
+\begin{table}[t]
+\centering\footnotesize
+\setlength{\tabcolsep}{3.5pt}
+\resizebox{\linewidth}{!}{\input{tables/retrieval_extra}}
+\caption{Retrieval with French questions and with TS~23.502 added (30 in-corpus questions). ``23.502 hit@10 (cross)'': fraction of cross questions for which a TS~23.502 clause describing the procedure appears in the top~10.}
+\label{tab:extra}
+\end{table}
+
+\begin{table}[t]
+\centering\footnotesize
+\resizebox{\linewidth}{!}{\input{tables/ts23502}}
+\caption{Effect of adding TS~23.502 on the 10 cross questions and the 3 out-of-corpus questions (BM25 + LLM reranker, Claude Sonnet). ``23.502 in ctx'': cross questions with at least one TS~23.502 excerpt among the 8 passages. ``Cites 23.502'': answers citing a TS~23.502 clause. The single citation in the core/routing row is a cross-reference quoted inside a TS~23.501 excerpt.}
+\label{tab:ts23502}
+\end{table}
+
+\textbf{Adding TS 23.502.} Adding the procedures specification (2,153 chunks) leaves recall on the original gold sections unchanged (Table~\ref{tab:extra}: recall@5 0.517 without routing, 0.733 with reranking). The new chunks therefore do not push the 23.501/24.501 answers out of the context. The effect on answers depends on routing (Table~\ref{tab:ts23502}):
+\begin{itemize}
+\item \textbf{With routing,} the rule-based router has weak cues for TS~23.502 (\emph{procedure}, NF service operation names). It selects TS~23.502 for only 2 of the 10 cross questions, so the specification barely contributes.
+\item \textbf{Without routing,} TS~23.502 excerpts reach the context of 6 of the 10 cross questions, and all six answers cite its call-flow clauses. Examples: §4.2.2.2.2 General Registration for the NSSAI question, §4.2.4.2 UE Configuration Update for the slice-update question, §4.4.1.2 N4 Session Establishment for the PDU session question. Faithfulness is unchanged (0.933) and all out-of-corpus questions are still refused.
+\end{itemize}
+The judged correctness of the cross questions rises only marginally (0.695 to 0.705 without routing, 0.650 to 0.660 with routing), and gold-citation recall is unchanged. This small effect is partly a property of the measurement: the reference answers and gold sections were written from TS~23.501 and TS~24.501, so additional procedure steps from TS~23.502 are not rewarded. Retrieval also remains imperfect. For the registration question (X-01), still the weakest case, the TS~23.502 excerpts retrieved describe registration over untrusted non-3GPP access (§4.12.2.2) rather than General Registration (§4.2.2.2.2), and the NAS initiation clause of TS~24.501 is still missing. Two conclusions follow. TS~23.502 is useful mainly when routing does not exclude it. Measuring its value properly would need reference answers written from all three specifications.
+
+\textbf{French questions.} With BM25 on the English corpus, French questions lose more than half of the recall (recall@5 0.23--0.27 vs 0.52--0.53). Only shared tokens such as acronyms, message names and numbers still match. This is the expected motivation for the multilingual \texttt{bge-m3} embeddings, which are implemented for the dense and hybrid modes. The generator always answers in English, as the prompt requires.
+
+\begin{table}[t]
+\centering\footnotesize
+\resizebox{\linewidth}{!}{\input{tables/multirelease}}
+\caption{Release comparison: each question answered twice on the \emph{multirel} index, restricted to Rel-17 or to Rel-18 (BM25 + LLM reranker, Claude Sonnet, judge Claude Sonnet against the release-specific expected answer).}
+\label{tab:multirel}
+\end{table}
+
+\textbf{Release 17 versus Release 18.} The \emph{multirel} collection indexes both releases. Each chunk carries its release, and a release filter is available in the CLI and the interface. Six questions (\texttt{eval/multirelease.yaml}) target clauses that are new in Rel-18 or whose text changed, and each is answered once per release (Table~\ref{tab:multirel}).
+\begin{itemize}
+\item \textbf{Rel-18:} the gold clause is retrieved for all six questions, and the mean judged correctness is 0.96.
+\item \textbf{Features new in Rel-18} (Network Slice Replacement, unavailability period, Mobile Base Station Relay): the Rel-17 index returns the exact refusal sentence for all three, which is the correct behaviour.
+\item \textbf{Cause \#81:} on Rel-17 the system does not refuse but explains that \#81 exists there only as the 5GSM cause ``Invalid PTI value''. This is a precise answer to a subtle difference between releases.
+\item \textbf{Clauses present in both releases:} for the standardised SST values, the Rel-17 answer lists values 1--5 and the Rel-18 answer adds SST~6 (HDLLC). For the NWDAF, the Rel-18 answer includes the functions added in Rel-18 (retrieval from data repositories, LCS data collection, MDAF analytics, Federated Learning).
+\end{itemize}
+The release-aware index therefore lets the same question be answered per release, and the differences between the answers match the differences between the documents. With six questions this is a demonstration rather than a statistical result.
+
+\subsection{Limitations}\label{sec:limits}
+
+\begin{itemize}
+\item \textbf{Hardware and deferred components.} Dense and hybrid retrieval, the cross-encoder reranker, the comparison of embedding models and the local-LLM comparison are implemented but were not evaluated on the CPU-only laptop. \texttt{AGENT\_RUNBOOK.md} gives the exact commands for the GPU run. Their results will add rows to the same tables.
+\item \textbf{Small test set.} 33 questions give wide intervals. Routing and model differences below about 0.05 cannot be resolved.
+\item \textbf{LLM judge.} Correctness, faithfulness and citation accuracy come from a single judge, Claude Sonnet, which also produced some of the answers it judges. Self-preference bias~\cite{judge} may favour Sonnet over Opus. The deterministic metrics do not have this bias, and they show no meaningful difference between the two models either (gold-citation recall 0.733 vs 0.717, citation validity 0.992 vs 0.987, identical refusal accuracy). No human rating was performed.
+\item \textbf{Gold sections} are the most specific clauses that answer each question. An answer supported by another valid clause counts as a retrieval miss.
+\item \textbf{Parsing.} The bit-pattern columns of coding tables lose their exact layout: value names are preserved, bit positions only approximately. Figures (call flows) are not parsed.
+\end{itemize}
+
+% ==================================================================
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+We built and evaluated a RAG chatbot over TS~23.501 and TS~24.501 Release~18 that answers in English and cites specification and section, with an explicit refusal when the documents do not contain the answer. Structural chunking from the Word sources gives exact section metadata, which makes citations checkable. With BM25, an LLM listwise reranker and a strict prompt, the system reaches a judged correctness of 0.80 and a faithfulness of 0.97. It almost never cites a section absent from its context, and it refuses every out-of-corpus question. The reranker is the decisive component. Rule-based routing brings no measurable benefit and hides TS~23.502 when that specification is added. Opus does not outperform Sonnet in this grounded setting.
+
+Correctness is high when a gold clause reaches the context and low otherwise, so future work should improve recall rather than generation:
+\begin{itemize}
+\item dense and hybrid retrieval with \texttt{bge-base}/\texttt{bge-m3} (already implemented, to be run on GPU), which should help paraphrased questions such as the S-NSSAI one and the French questions;
+\item a larger candidate pool before reranking, or query expansion of acronyms (S-NSSAI $\rightarrow$ Single Network Slice Selection Assistance Information);
+\item per-specification retrieval budgets for cross questions instead of a rule-based route, and a learned or retrieval-score-based router as more specifications are added;
+\item the comparison of local and API LLMs, and a human evaluation of a subset of answers to calibrate the LLM judge.
+\end{itemize}
+
+\subsection*{Reproducibility}
+\sloppy
+The README describes installation and execution. In short, \texttt{uv sync} installs the dependencies; \texttt{uv run rag5g ingest} downloads the specifications, records the SHA-256 of each archive and chunks them; \texttt{uv run rag5g index core} builds the indexes; and \texttt{uv run rag5g app} starts the demonstration. The \texttt{eval-retrieval}, \texttt{eval-generation} and \texttt{eval-multirelease} commands reproduce the evaluations. Cached LLM responses make the reported runs reproducible at no cost. A GPU run only adds rows to \texttt{results/*/summary.csv}, after which \texttt{scripts/make\_figures.py} and \texttt{tectonic report/main.tex} rebuild this report.

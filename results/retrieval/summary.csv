@@ -1,0 +1,11 @@
+run,collection,mode,embedder,reranker,routing,lang,all_recall@1,all_recall@3,all_recall@5,all_recall@10,all_mrr,simple_recall@1,simple_recall@3,simple_recall@5,simple_recall@10,simple_mrr,cross_recall@1,cross_recall@3,cross_recall@5,cross_recall@10,cross_mrr,route_ok,latency_s,cross_hit23502@10
+core_bm25_norr_noroute__en,core,bm25,-,-,False,en,0.25,0.4833,0.5167,0.6333,0.4387,0.3,0.55,0.6,0.7,0.4413,0.15,0.35,0.35,0.5,0.4333,,0.0,
+core_bm25_norr_route__en,core,bm25,-,-,True,en,0.2167,0.5167,0.5333,0.6167,0.4248,0.25,0.6,0.6,0.7,0.4205,0.15,0.35,0.4,0.45,0.4333,0.9,0.0,
+core_bm25_rr-llm-claude-sonnet_noroute__en,core,bm25,-,llm:claude:sonnet,False,en,0.6833,0.7333,0.7333,0.7333,0.8333,0.8,0.8,0.8,0.8,0.8,0.45,0.6,0.6,0.6,0.9,,0.0065,
+core_bm25_rr-llm-claude-sonnet_route__en,core,bm25,-,llm:claude:sonnet,True,en,0.6333,0.7167,0.7167,0.7167,0.8,0.75,0.8,0.8,0.8,0.775,0.4,0.55,0.55,0.55,0.85,0.9,0.0089,
+core_bm25_norr_noroute__fr,core,bm25,-,-,False,fr,0.0667,0.15,0.2333,0.3667,0.1819,0.05,0.15,0.25,0.4,0.1272,0.1,0.15,0.2,0.3,0.2911,,0.0001,
+core_bm25_norr_route__fr,core,bm25,-,-,True,fr,0.0833,0.2167,0.2667,0.45,0.212,0.1,0.25,0.3,0.5,0.1953,0.05,0.15,0.2,0.35,0.2454,0.8333,0.0006,
+core+23502_bm25_norr_noroute__en,core+23502,bm25,-,-,False,en,0.3,0.5,0.5167,0.6,0.4384,0.4,0.6,0.6,0.65,0.4812,0.1,0.3,0.35,0.5,0.3528,,0.0,0.3
+core+23502_bm25_norr_route__en,core+23502,bm25,-,-,True,en,0.2833,0.5,0.55,0.6167,0.4589,0.35,0.6,0.6,0.7,0.4717,0.15,0.3,0.45,0.45,0.4333,0.9,0.001,0.0
+core+23502_bm25_rr-llm-claude-sonnet_noroute__en,core+23502,bm25,-,llm:claude:sonnet,False,en,0.6667,0.7333,0.7333,0.7333,0.8111,0.8,0.8,0.8,0.8,0.8,0.4,0.6,0.6,0.6,0.8333,,3.9244,0.3
+core+23502_bm25_rr-llm-claude-sonnet_route__en,core+23502,bm25,-,llm:claude:sonnet,True,en,0.6333,0.7167,0.7167,0.7167,0.7944,0.75,0.8,0.8,0.8,0.7667,0.4,0.55,0.55,0.55,0.85,0.9,3.0967,0.1

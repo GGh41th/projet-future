@@ -1,0 +1,10 @@
+\begin{tabular}{llllrrrrrrr}
+\toprule
+LLM & Retrieval & Reranker & Routing & Correct. & Faithful. & Cit. acc. & Cit. valid & Gold cit. & Refusal acc. & Latency (s) \\
+\midrule
+Claude Opus 5.5 & BM25 & LLM (Sonnet) & yes & 0.802 & 0.944 & 0.940 & 0.992 & \textbf{0.733} & \textbf{0.970} & 10.0 \\
+Claude Sonnet 5.5 & BM25 & none & yes & 0.676 & 0.969 & 0.956 & \textbf{1.000} & 0.583 & 0.879 & 6.4 \\
+Claude Sonnet 5.5 & BM25 & LLM (Sonnet) & no & \textbf{0.812} & 0.966 & 0.958 & \textbf{1.000} & \textbf{0.733} & \textbf{0.970} & 6.9 \\
+Claude Sonnet 5.5 & BM25 & LLM (Sonnet) & yes & 0.798 & \textbf{0.971} & \textbf{0.966} & 0.987 & 0.717 & \textbf{0.970} & 7.2 \\
+\bottomrule
+\end{tabular}

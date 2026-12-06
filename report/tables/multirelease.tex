@@ -1,0 +1,12 @@
+\begin{tabular}{lccccp{6.2cm}}
+\toprule
+Id & Rel-17 refused & Rel-17 correct. & Rel-18 gold retrieved & Rel-18 correct. & Difference (expected) \\
+\midrule
+M-01 & yes & 1.00 & yes & 1.00 & Network Slice Replacement (clause 5.15.19) is a new Rel-18 feature with no counterpart in Rel-17. \\
+M-02 & yes & 1.00 & yes & 0.95 & Support for unavailability period (clause 5.3.26 and related IEs such as Unavailability information) was added in Rel-18. \\
+M-03 & yes & 1.00 & yes & 0.80 & Mobile Base Station Relay support (clause 5.35A) is introduced in Rel-18. \\
+M-04 & no & 1.00 & yes & 1.00 & Rel-18 adds 5GMM causes \#81 and \#82 (N3IWF/TNGF not compatible with the allowed NSSAI) and \#94 to Annex A, absent in Rel-17. \\
+M-05 & no & 1.00 & yes & 1.00 & Rel-18 adds the standardised SST value 6 (HDLLC) to Table 5.15.2.2-1, which in Rel-17 stops at HMTC (5). \\
+M-06 & no & 1.00 & yes & 1.00 & Rel-18 extends the NWDAF list with data-repository and LCS data retrieval, MDAF analytics collection, ADRF model storage, accuracy information, inter-PLMN roaming exchange and Federated Learning. \\
+\bottomrule
+\end{tabular}

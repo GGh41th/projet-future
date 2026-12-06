@@ -1,0 +1,18 @@
+\begin{tabular}{llllrrrr}
+\toprule
+LLM & Reranker & Routing & Type & Correct. & Faithful. & Gold cit. & Refusal acc. \\
+\midrule
+Claude Opus 5.5 & LLM (Sonnet) & yes & simple & 0.839 & 0.948 & 0.800 & 0.950 \\
+Claude Opus 5.5 & LLM (Sonnet) & yes & cross & 0.670 & 0.919 & 0.600 & 1.000 \\
+Claude Opus 5.5 & LLM (Sonnet) & yes & ooc & 1.000 & 1.000 & -- & 1.000 \\
+Claude Sonnet 5.5 & none & yes & simple & 0.703 & 0.974 & 0.650 & 0.850 \\
+Claude Sonnet 5.5 & none & yes & cross & 0.525 & 0.952 & 0.450 & 0.900 \\
+Claude Sonnet 5.5 & none & yes & ooc & 1.000 & 1.000 & -- & 1.000 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & no & simple & 0.843 & 0.978 & 0.800 & 0.950 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & no & cross & 0.695 & 0.933 & 0.600 & 1.000 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & no & ooc & 1.000 & 1.000 & -- & 1.000 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & yes & simple & 0.843 & 0.981 & 0.800 & 0.950 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & yes & cross & 0.650 & 0.942 & 0.550 & 1.000 \\
+Claude Sonnet 5.5 & LLM (Sonnet) & yes & ooc & 1.000 & 1.000 & -- & 1.000 \\
+\bottomrule
+\end{tabular}
